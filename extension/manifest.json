@@ -1,0 +1,32 @@
+{
+  "manifest_version": 3,
+  "name": "Doubt Bot",
+  "version": "0.3.0",
+  "minimum_chrome_version": "116",
+  "description": "User-triggered page-anchored learning branches.",
+  "permissions": [
+    "activeTab",
+    "scripting",
+    "sidePanel",
+    "storage",
+    "nativeMessaging",
+    "tabs"
+  ],
+  "background": {
+    "service_worker": "worker.js",
+    "type": "module"
+  },
+  "action": {
+    "default_title": "Capture page or selection for Contextual QA"
+  },
+  "side_panel": {
+    "default_path": "panel.html"
+  },
+  "content_security_policy": {
+    "extension_pages": "script-src 'self'; object-src 'none'; connect-src 'none'"
+  },
+  "optional_host_permissions": [
+    "https://*/*",
+    "http://*/*"
+  ]
+}

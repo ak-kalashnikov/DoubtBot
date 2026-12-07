@@ -1,0 +1,101 @@
+#!/usr/bin/python3
+"""Native messaging interface between Chrome and DoubtBot."""
+
+import json
+import os
+import struct
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+from backend.validation import validate, normalize
+from backend.providers import ADAPTERS, ProviderError, provider_health
+
+MAX_MESSAGE_BYTES = 256 * 1024
+
+
+def receive():
+    """Read and validate one length-prefixed JSON message."""
+    header = sys.stdin.buffer.read(4)
+
+    if not header:
+        return None
+
+    if len(header) != 4:
+        raise ValueError("Incomplete message header.")
+
+    size = struct.unpack("=I", header)[0]
+
+    if not 0 < size <= MAX_MESSAGE_BYTES:
+        raise ValueError("Invalid message size.")
+
+    data = sys.stdin.buffer.read(size)
+
+    if len(data) != size:
+        raise ValueError("Incomplete message.")
+
+    message = json.loads(data)
+
+    if not isinstance(message, dict):
+        raise ValueError("Expected a JSON object.")
+
+    return message
+
+
+def send(message):
+    """Write a framed JSON response to Chrome."""
+    data = json.dumps(message).encode("utf-8")
+
+    sys.stdout.buffer.write(struct.pack("=I", len(data)))
+    sys.stdout.buffer.write(data)
+    sys.stdout.buffer.flush()
+
+
+def load_credentials():
+    """Read credentials from the user's private configuration."""
+    path = Path.home() / ".config/doubtbot/gemini.key"
+
+    if path.is_file():
+        os.environ["GEMINI_API_KEY"] = path.read_text().strip()
+
+
+def main():
+    try:
+        message = receive()
+
+        if message is None:
+            return
+
+        if message.get("message") == "ping":
+            send({"ok": True, "message": "pong"})
+            return
+
+        if message.get("provider") == "gemini":
+            load_credentials()
+
+        if message.get("message") == "provider-health":
+            provider_health(message.get("provider"))
+            send({"ok": True})
+            return
+
+        data = validate(message)
+
+        result = ADAPTERS[data["provider"]].generate(
+            data["context"]
+        )
+
+        send(normalize(result))
+
+    except ProviderError as exc:
+        send({"error": str(exc)})
+
+    except (ValueError, TypeError):
+        send({"error": "Invalid request or possible secret detected."})
+
+    except Exception:
+        send({"error": "Backend processing failed."})
+
+
+if __name__ == "__main__":
+    main()

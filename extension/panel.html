@@ -1,0 +1,98 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width,initial-scale=1">
+    <title>Doubt Bot</title>
+    <link rel="stylesheet" href="panel.css">
+</head>
+<body>
+    <header>
+        <button id="home" class="home-button" title="Main menu" aria-label="Main menu" hidden>
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+                <path d="m3 10 9-7 9 7 M5 9v12h14V9 M9 21v-8h6v8"/>
+            </svg>
+        </button>
+        <h1>Doubt Bot</h1>
+        <button id="capture" title="Capture webpage or selected text">Capture</button>
+        <span id="blockCount">Blocks captured: 0</span>
+        <label id="sessionToggle" title="Toggle unsaved session">
+            <input type="checkbox" id="unsaved" aria-label="Unsaved session">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round">
+                <circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>
+            </svg>
+        </label>
+        <details id="settingsMenu">
+            <summary title="Settings" aria-label="Settings">&#9881;&#65038;</summary>
+            <div class="settings-content">
+                <strong>Settings</strong>
+                <hr>
+                <button id="clear">Delete page conversations</button>
+                <button id="clearAll">Delete all conversations</button>
+            </div>
+        </details>
+        <div id="page"></div>
+    </header>
+
+    <main>
+        <section>
+            <h2 id="libraryHeading">Previous branches</h2>
+            <details id="branchGraph" hidden>
+                <summary id="graphTitle">Branch graph</summary>
+                <div id="tree"></div>
+                <div id="graphPreview" hidden></div>
+            </details>
+            <div id="conversationList"></div>
+            <div id="thread"></div>
+            <div class="question-composer">
+                <textarea id="question" maxlength="2000" rows="4" placeholder="Start a new conversation branch..." aria-label="Question"></textarea>
+                <div class="composer-actions">
+                    <div class="model-switch">
+                        <button id="modelChoice" title="Switch between Gemini and Mock">Gemini</button>
+                        <span id="providerHealth" data-health="unknown" title="Provider availability" role="status" aria-label="Provider availability"></span>
+                    </div>
+                    <button id="review">Advanced</button>
+                    <div id="statusBar" data-state="idle">
+                        <span id="statusLight"></span>
+                        <span id="status" role="status">Waiting for capture.</span>
+                    </div>
+                    <button id="askDirect" title="Send question and enabled context">Ask</button>
+                </div>
+            </div>
+        </section>
+    </main>
+
+    <dialog id="anchorPicker">
+        <h3>Choose an anchor</h3>
+        <label for="anchor">Captured block</label>
+        <div id="anchorContainer">
+            <select id="anchor"></select>
+            <div id="quote" role="tooltip"></div>
+        </div>
+        <label class="toggle-button">
+            <input type="checkbox" id="nearby"><span>Include neighbor context</span>
+        </label>
+        <div class="dialog-actions">
+            <button id="anchorCancel">Cancel</button>
+            <button id="anchorContinue">Continue</button>
+        </div>
+    </dialog>
+
+    <dialog id="consent">
+        <h3>Ask question</h3>
+        <textarea id="reviewQuestionInput" maxlength="2000" rows="4" placeholder="Enter your question..." aria-label="Review question"></textarea>
+        <div id="payload"></div>
+        <div class="dialog-actions">
+            <button id="cancel">Cancel</button>
+            <button id="send">Send</button>
+        </div>
+    </dialog>
+
+    <div id="errorWindow" role="alert" hidden>
+        <strong>Something went wrong</strong>
+        <p id="errorMessage"></p>
+        <button id="dismissError">Dismiss</button>
+    </div>
+    <script type="module" src="panel.js"></script>
+</body>
+</html>

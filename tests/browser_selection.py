@@ -1,0 +1,47 @@
+"""DOM interaction test with simulated Chrome messaging (no provider requests)."""
+from pathlib import Path
+import os
+from playwright.sync_api import sync_playwright
+
+source=(Path(__file__).resolve().parents[1]/'extension/selection-ui.js').read_text()
+with sync_playwright() as p:
+    browser=p.chromium.launch(executable_path=os.environ.get('CHROMIUM_PATH','/usr/bin/chromium'),args=['--no-sandbox'])
+    page=browser.new_page(viewport={'width':1000,'height':750})
+    page.set_content('<main><p id="target">A residual connection preserves the input.</p><p id="other">Another concept.</p><form><p id="excluded">Excluded text</p></form></main>')
+    page.evaluate('''()=>{
+      const original=Element.prototype.attachShadow;Element.prototype.attachShadow=function(o){return original.call(this,{...o,mode:'open'});};
+      let nodes=[],pending=null;window.calls=[];
+      const path=id=>{const n=nodes.find(n=>n.id===id);return n?[...path(n.parent),n]:[];};
+      window.chrome={runtime:{sendMessage:async msg=>{
+        calls.push(msg.type);const text=getSelection().toString().trim();const matches=nodes.filter(n=>n.text===text);const options=matches.map(({id,question,parent})=>({id,question,parent}));
+        if(msg.type==='db-anchors')return {ok:true,anchors:nodes.map(n=>({selector:n.text==='Another concept.'?'#other':'#target',text:n.text}))};
+        if(msg.type==='db-resume'||msg.type==='db-branch'){const parent=msg.type==='db-branch'?msg.parent:matches.at(-1)?.id||null;return {ok:true,parent,thread:path(parent),options};}
+        if(msg.type==='db-review'){pending={...msg,text};return {ok:true,reviewId:'review',body:{context:{question:msg.question,anchor:{text},history:path(msg.parent)}}};}
+        if(msg.type==='db-confirm'){const n={id:String(nodes.length+1),parent:pending.parent,question:pending.question,answer:'Mock answer: '+pending.question,text:pending.text};nodes.push(n);return {ok:true,parent:n.id,thread:path(n.id),options:nodes.filter(x=>x.text===n.text)};}
+        if(msg.type==='doubtbot-selection'){window.sent={...msg,selected:text};return {ok:true};}
+        return {ok:false,error:'Unknown test action'};
+      }}};
+    }''')
+    page.evaluate(source)
+    def select(selector):
+        page.evaluate('''selector=>{const r=document.createRange();r.selectNodeContents(document.querySelector(selector));getSelection().removeAllRanges();getSelection().addRange(r);}''',selector)
+    def submit(q):
+        page.get_by_role('textbox',name='Question about selected text').fill(q)
+        page.get_by_role('button',name='Review',exact=True).click()
+        page.get_by_role('button',name='Confirm & send').wait_for(state='visible')
+        count=page.evaluate("calls.filter(x=>x==='db-confirm').length")
+        page.get_by_role('button',name='Confirm & send').click()
+        page.get_by_text('Mock answer: '+q,exact=True).wait_for()
+        assert page.evaluate("calls.filter(x=>x==='db-confirm').length")==count+1
+    select('#target');ask=page.get_by_role('button',name='Ask',exact=True);ask.wait_for(state='visible');bounds=ask.bounding_box();assert bounds['x']>=0 and bounds['x']+bounds['width']<=1000
+    ask.click();page.get_by_text('Ask a short question about this text.').wait_for();submit('Why?');submit('How?')
+    page.get_by_role('button',name='Close',exact=True).click();page.mouse.move(900,650);page.locator('#target').hover(position={'x':40,'y':8})
+    page.get_by_text('Continue this conversation or select a branch.').wait_for(timeout=5000)
+    assert page.get_by_text('Mock answer: How?',exact=True).is_visible()
+    assert page.evaluate("calls.filter(x=>x==='db-confirm').length")==2
+    page.get_by_role('combobox',name='Conversation branch').select_option(label='Why?');page.get_by_text('Mock answer: How?',exact=True).wait_for(state='hidden');submit('Alternative?')
+    page.get_by_role('button',name='Continue in side panel').click();page.wait_for_function('window.sent !== undefined');assert page.evaluate('window.sent')=={'type':'doubtbot-selection','draft':'','parent':'3','selected':'A residual connection preserves the input.'}
+    select('#excluded');page.wait_for_timeout(200);assert not ask.is_visible()
+    select('#other');ask.wait_for(state='visible');ask.click();page.get_by_text('Ask a short question about this text.').wait_for();assert not page.get_by_text('Mock answer: Why?',exact=True).is_visible();page.keyboard.press('Escape');assert not page.get_by_role('textbox',name='Question about selected text').is_visible()
+    browser.close()
+print('DOM popup: review, answer display, follow-up, hover restoration without confirm, branch switching, handoff, exclusions and Escape passed (messaging stub).')

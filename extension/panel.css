@@ -1,0 +1,88 @@
+/* Base layout */
+:root { color-scheme: light dark; font: 14px/1.5 system-ui, sans-serif; }
+body { margin: 0; padding: 16px; max-width: 800px; }
+h1 { font-size: 17px; margin: 0; }
+h2 { font-size: 16px; margin: 0 0 8px; }
+section, details { border-top: 1px solid #8886; padding: 12px 0; }
+label { display: block; margin: 8px 0; }
+textarea, select { box-sizing: border-box; width: 100%; font: inherit; padding: 7px; margin-top: 4px; }
+button { font: inherit; padding: 6px 9px; margin: 4px 0; cursor: pointer; }
+button:disabled { opacity: .5; cursor: default; }
+[hidden] { display: none !important; }
+
+/* Header and workspace navigation */
+header { display: flex; align-items: center; justify-content: space-between; gap: 5px; flex-wrap: wrap; }
+#blockCount { font-size: 10px; opacity: .65; margin-left: auto; white-space: nowrap; }
+#capture { background: #8881; border: 1px solid #8883; border-radius: 6px; color: CanvasText; opacity: .7; font-size: 11px; }
+#capture:hover { opacity: 1; background: #8883; }
+header #page { display: block; margin: 0 0 0 8px; }
+.website-button { display: flex; align-items: center; justify-content: center; width: 28px; height: 28px; padding: 0; border: none; border-radius: 6px; color: inherit; text-decoration: none; font-size: 20px; }
+.website-button img { width: 22px; height: 22px; object-fit: contain; }
+.home-button { display: inline-flex; align-items: center; justify-content: center; background: transparent; border: none; border-radius: 6px; color: CanvasText; opacity: .65; padding: 4px; margin: 0; }
+.home-button:hover { background: #8882; opacity: 1; }
+#sessionToggle { position: relative; display: inline-flex; align-items: center; justify-content: center; padding: 5px; margin: 0; border-radius: 6px; color: #888; cursor: pointer; background: transparent; }
+#sessionToggle input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+#sessionToggle:hover { background: #8882; }
+#sessionToggle:has(input:checked) { color: #d97706; background: #d9770620; }
+#sessionToggle:focus-within { outline: 2px solid currentColor; }
+#sessionToggle:has(input:disabled) { opacity: .4; cursor: default; }
+#settingsMenu { position: relative; border: none; padding: 0; }
+#settingsMenu > summary { list-style: none; cursor: pointer; font-size: 21px; opacity: .7; }
+.settings-content { position: absolute; right: 0; top: 100%; width: 230px; z-index: 250; padding: 14px; border: 1px solid #8886; border-radius: 10px; background: color-mix(in srgb, Canvas 94%, transparent); backdrop-filter: blur(14px); box-shadow: 0 5px 24px #0003; }
+.settings-content button { display: block; border: none; background: transparent; color: #dc2626; text-align: left; }
+#clear:hover, #clearAll:hover { color: #ef4444; border-color: #ef4444; }
+
+/* Conversation library and messages */
+#conversationList { display: flex; flex-direction: column; gap: 2px; margin: 10px 0; max-height: 55vh; overflow-y: auto; }
+.conversation-entry { display: flex; align-items: center; width: 100%; min-width: 0; padding: 9px 10px; margin: 0; text-align: left; background: transparent; border: none; border-radius: 7px; color: CanvasText; }
+.conversation-entry strong { font-weight: 400; font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.conversation-entry:hover { background: #8882; }
+#thread article { margin: 20px 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+#thread article > div:last-child { padding: 10px 0; line-height: 1.6; }
+.user-question { width: fit-content; max-width: 90%; margin-left: auto; padding: 10px 14px; border-radius: 14px; background: #8882; overflow-wrap: anywhere; }
+.user-question strong { font-weight: 400; }
+.question-reference { border-left: 3px solid #8888; padding-left: 9px; margin-bottom: 8px; font-size: 11px; opacity: .7; cursor: help; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+#anchorTooltip { position: fixed; box-sizing: border-box; left: 12px; right: 12px; z-index: 9999; padding: 14px; background: Canvas; color: CanvasText; border: 1px solid #8885; border-radius: 10px; box-shadow: 0 6px 24px #0003; font-size: 13px; line-height: 1.6; white-space: pre-wrap; overflow-wrap: anywhere; overflow-y: auto; }
+
+/* Branch graph */
+#branchGraph { position: relative; }
+#tree { max-height: 350px; overflow: auto; }
+.graph-canvas { position: relative; }
+.graph-edges { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+#tree .graph-node { position: absolute; transform: translate(-50%, -50%); display: block; width: 120px; max-width: 100%; height: 36px; margin: 0; padding: 6px; border: 1px solid #888; border-radius: 8px; background: Canvas; color: CanvasText; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-align: center; font-size: 11px; }
+#tree .graph-node[data-active="true"] { border-color: #22c55e; background: color-mix(in srgb, Canvas 85%, #22c55e); }
+#tree .graph-node[aria-current="true"] { font-weight: bold; border: 3px solid #22c55e; }
+#graphPreview { position: absolute; top: 100%; left: 0; right: 0; z-index: 150; padding: 12px; border: 1px solid #8886; border-radius: 10px; background: color-mix(in srgb, Canvas 92%, transparent); backdrop-filter: blur(12px); box-shadow: 0 6px 24px #0003; white-space: pre-wrap; overflow-wrap: anywhere; pointer-events: none; font-size: 12px; }
+
+/* Composer and status */
+.question-composer { position: sticky; bottom: 0; margin-top: 12px; background: Canvas; padding: 10px 0; border-top: 1px solid #8884; }
+.composer-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; }
+.model-switch { display: flex; align-items: center; gap: 8px; margin-right: auto; }
+#providerHealth { width: 12px; height: 12px; border-radius: 50%; background: #888; }
+#providerHealth[data-health="online"], #statusBar[data-state="ready"] #statusLight { background: #22c55e; }
+#providerHealth[data-health="checking"], #statusBar[data-state="busy"] #statusLight { background: #eab308; }
+#providerHealth[data-health="offline"], #statusBar[data-state="error"] #statusLight { background: #ef4444; }
+#askDirect, #send { background: #2563eb; color: white; border: none; border-radius: 6px; }
+#statusBar { display: flex; align-items: center; gap: 5px; opacity: .7; }
+#status { font-size: 10px; overflow-wrap: anywhere; }
+#statusLight { width: 7px; height: 7px; flex-shrink: 0; border-radius: 50%; background: #888; }
+#statusBar[data-state="error"] #statusLight { box-shadow: 0 0 8px #ef4444; }
+#errorWindow { position: fixed; bottom: 16px; left: 12px; right: 12px; z-index: 200; padding: 16px; border: 2px solid #ef4444; border-radius: 10px; background: Canvas; color: CanvasText; box-shadow: 0 4px 20px #0004; overflow-wrap: anywhere; }
+#errorWindow strong { color: #ef4444; }
+
+/* Anchor selection and advanced request review */
+dialog { width: calc(100% - 48px); max-width: 500px; max-height: 85vh; overflow: auto; padding: 16px; border: 1px solid #8888; border-radius: 12px; background: Canvas; color: CanvasText; }
+dialog::backdrop { background: #0007; }
+dialog h3 { margin: 0 0 12px; }
+#anchorPicker::backdrop { background: #0006; backdrop-filter: blur(4px); }
+#anchorContainer { position: relative; }
+#quote { display: none; position: absolute; top: 100%; left: 0; right: 0; z-index: 150; padding: 14px; border: 1px solid #8886; border-radius: 10px; background: color-mix(in srgb, Canvas 90%, transparent); backdrop-filter: blur(14px); box-shadow: 0 6px 24px #0003; color: CanvasText; font-size: 13px; white-space: pre-wrap; overflow-wrap: anywhere; max-height: 300px; overflow-y: auto; }
+#anchorContainer:hover #quote:not(:empty) { display: block; }
+.toggle-button { position: relative; display: inline-block; font: inherit; font-size: 12px; border: 1px solid #8888; border-radius: 6px; padding: 6px 10px; margin: 8px 0; cursor: pointer; background: Canvas; color: CanvasText; }
+.toggle-button input { position: absolute; opacity: 0; }
+.toggle-button:has(input:checked) { background: #2563eb; color: white; border-color: #2563eb; }
+.toggle-button:has(input:disabled) { opacity: .5; cursor: default; }
+.toggle-button:focus-within { outline: 2px solid #2563eb; }
+.context-card { border: 1px solid #8886; border-radius: 8px; padding: 10px; margin: 8px 0; overflow-wrap: anywhere; white-space: pre-wrap; }
+.context-card p { max-height: 180px; overflow: auto; }
+.dialog-actions { display: flex; justify-content: flex-end; gap: 8px; }

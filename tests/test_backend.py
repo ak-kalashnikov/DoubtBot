@@ -1,0 +1,194 @@
+import json
+import struct
+import subprocess
+import sys
+import unittest
+
+from pathlib import Path
+from unittest.mock import patch
+
+from backend.validation import validate, normalize
+from backend.providers import GeminiAdapter, ProviderError
+
+
+HOST = (
+    Path(__file__).resolve().parents[1]
+    / "backend"
+    / "native_host.py"
+)
+
+
+def payload():
+    return {
+        "provider": "mock",
+        "context": {
+            "question": "Why is Bayes useful?",
+            "anchor": {
+                "kind": "p",
+                "text": "Conditional probability"
+            },
+            "nearby": [],
+            "history": [],
+            "memory": {}
+        }
+    }
+
+
+def native_request(message):
+    data = json.dumps(message).encode()
+    return native_exchange(struct.pack("=I", len(data)) + data)
+
+
+def native_exchange(frame):
+    process = subprocess.run(
+        [sys.executable, str(HOST)],
+        input=frame,
+        capture_output=True,
+        check=True,
+        timeout=10
+    )
+
+    size = struct.unpack("=I", process.stdout[:4])[0]
+    body = process.stdout[4:]
+
+    if len(body) != size:
+        raise AssertionError("Invalid native response frame.")
+
+    return json.loads(body)
+
+
+class ValidationTests(unittest.TestCase):
+
+    def test_valid(self):
+        self.assertEqual(validate(payload()), payload())
+
+    def test_secret(self):
+        p = payload()
+        p["context"]["anchor"]["text"] = "password=private"
+
+        with self.assertRaises(ValueError):
+            validate(p)
+
+    def test_extra_fields(self):
+        p = payload()
+        p["context"]["url"] = "private"
+
+        with self.assertRaises(ValueError):
+            validate(p)
+
+    def test_brief_mode(self):
+        p = payload()
+        p["context"]["answer_style"] = "brief"
+
+        self.assertEqual(validate(p), p)
+
+        p["context"]["answer_style"] = "invalid"
+
+        with self.assertRaises(ValueError):
+            validate(p)
+
+    def test_unknown_provider(self):
+        p = payload()
+        p["provider"] = "openai"
+
+        with self.assertRaises(ValueError):
+            validate(p)
+
+    def test_memory_disabled(self):
+        p = payload()
+        p["context"]["memory"] = {"questions": []}
+
+        with self.assertRaises(ValueError):
+            validate(p)
+
+    def test_normalization(self):
+        result = normalize({
+            "answer": "answer",
+            "memory": [{"claim": "ignored"}]
+        })
+
+        self.assertEqual(result, {
+            "answer": "answer",
+            "memory": []
+        })
+
+    def test_invalid_answer(self):
+        with self.assertRaises(ProviderError):
+            normalize({"answer": ""})
+
+
+class ProviderTests(unittest.TestCase):
+
+    def test_gemini(self):
+        response = {
+            "candidates": [{
+                "content": {
+                    "parts": [{"text": '{"answer":"ok"}'}]
+                }
+            }]
+        }
+
+        with patch.dict(
+            "os.environ", {"GEMINI_API_KEY": "fake"}
+        ), patch(
+            "backend.providers.post",
+            return_value=response
+        ) as post:
+
+            result = GeminiAdapter().generate(
+                payload()["context"]
+            )
+
+            self.assertEqual(result["answer"], "ok")
+            self.assertEqual(
+                post.call_args.args[1]["x-goog-api-key"],
+                "fake"
+            )
+
+
+class NativeMessagingTests(unittest.TestCase):
+
+    def test_ping(self):
+        self.assertEqual(
+            native_request({"message": "ping"}),
+            {"ok": True, "message": "pong"}
+        )
+
+    def test_mock(self):
+        self.assertEqual(native_request(payload()), {
+            "answer": "Output",
+            "memory": []
+        })
+
+    def test_invalid_request(self):
+        self.assertIn(
+            "error", native_request({"invalid": True})
+        )
+
+    def test_mock_health(self):
+        self.assertEqual(native_request({
+            "message": "provider-health",
+            "provider": "mock"
+        }), {"ok": True})
+
+    def test_oversized_message(self):
+        self.assertIn(
+            "error",
+            native_exchange(struct.pack("=I", 300_000))
+        )
+
+    def test_truncated_message(self):
+        self.assertIn(
+            "error",
+            native_exchange(struct.pack("=I", 100) + b"{}")
+        )
+
+    def test_invalid_json(self):
+        self.assertIn(
+            "error",
+            native_exchange(struct.pack("=I", 3) + b"abc")
+        )
+
+
+if __name__ == "__main__":
+    unittest.main()
