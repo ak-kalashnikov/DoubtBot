@@ -1,17 +1,22 @@
+
 #!/usr/bin/env python3
 """Configure DoubtBot on Google Chrome for Linux."""
 
 import argparse
+import base64
 import getpass
+import hashlib
 import json
 import os
 import re
+import shutil
+import subprocess
 import sys
 import tempfile
 
 from pathlib import Path
-from urllib.request import Request, urlopen
 from urllib.error import HTTPError, URLError
+from urllib.request import Request, urlopen
 
 
 GEMINI_URL = (
@@ -44,6 +49,9 @@ def validate_gemini_key(key: str) -> tuple[str, str]:
 
     if not key:
         return "invalid", "Empty API key."
+
+    if any(character.isspace() for character in key):
+        return "invalid", "API key contains whitespace."
 
     request = Request(
         GEMINI_URL,
@@ -81,10 +89,16 @@ def validate_gemini_key(key: str) -> tuple[str, str]:
             or "api key expired" in message
             or "api key was reported as leaked" in message
         ):
-            return "invalid", f"API key rejected (HTTP {error.code})."
+            return (
+                "invalid",
+                f"API key rejected (HTTP {error.code}).",
+            )
 
         if error.code == 403:
-            return "unknown", "API access denied. Check permissions."
+            return (
+                "unknown",
+                "API access denied. Check permissions.",
+            )
 
         if error.code == 429:
             return "unknown", "Gemini API rate limit reached."
@@ -136,8 +150,11 @@ def setup_gemini_key(key_path: Path) -> None:
 
         if status == "valid":
             key_path.parent.mkdir(
-                mode=0o700, parents=True, exist_ok=True
+                mode=0o700,
+                parents=True,
+                exist_ok=True,
             )
+
             key_path.parent.chmod(0o700)
 
             write_private(key_path, key + "\n")
@@ -155,63 +172,155 @@ def setup_gemini_key(key_path: Path) -> None:
 
 
 def get_extension_id(
-    manifest: Path,
-    host: Path,
     extension_dir: Path,
     override: str | None = None,
 ) -> str:
-    """Reuse an existing registration or request an ID."""
+    """Calculate the Chrome extension ID automatically."""
 
     if override is not None:
         extension_id = override.strip()
 
-    elif manifest.exists():
-        existing = json.loads(manifest.read_text())
-        origins = existing.get("allowed_origins", [])
+        if not re.fullmatch(r"[a-p]{32}", extension_id):
+            raise SystemExit("Invalid Chrome extension ID.")
 
-        if (
-            existing.get("name") == HOST_NAME
-            and existing.get("path") == str(host)
-            and len(origins) == 1
-        ):
-            match = re.fullmatch(
-                r"chrome-extension://([a-p]{32})/",
-                origins[0],
-            )
+        return extension_id
 
-            if match:
-                extension_id = match.group(1)
+    extension_dir = extension_dir.resolve()
+    manifest_path = extension_dir / "manifest.json"
 
-                print(
-                    f"Existing extension ID retained: "
-                    f"{extension_id}"
-                )
+    if not manifest_path.is_file():
+        raise SystemExit("Extension manifest missing.")
 
-                return extension_id
+    manifest = json.loads(manifest_path.read_text())
 
-        extension_id = ""
-
-    else:
-        extension_id = ""
-
-    if not extension_id:
-        print(
-            "Open chrome://extensions, enable Developer "
-            "mode, and Load unpacked:"
+    if "key" in manifest:
+        # Fixed public-key-based extension identity.
+        identity = base64.b64decode(
+            manifest["key"],
+            validate=True,
         )
-        print(extension_dir)
+    else:
+        # Chromium's unpacked extension identity on Linux.
+        identity = os.fsencode(extension_dir)
 
-        extension_id = input(
-            "Paste the extension ID shown by Chrome: "
-        ).strip()
+    digest = hashlib.sha256(identity).hexdigest()[:32]
 
-    if not re.fullmatch(r"[a-p]{32}", extension_id):
-        raise SystemExit("Invalid Chrome extension ID.")
+    extension_id = digest.translate(
+        str.maketrans(
+            "0123456789abcdef",
+            "abcdefghijklmnop",
+        )
+    )
+
+    print(f"Chrome extension ID: {extension_id}")
 
     return extension_id
 
 
+def get_chrome_config_dir() -> Path:
+    """Return Chrome's configuration directory."""
+
+    config = Path(
+        os.environ.get(
+            "CHROME_CONFIG_HOME",
+            os.environ.get(
+                "XDG_CONFIG_HOME",
+                str(Path.home() / ".config"),
+            ),
+        )
+    )
+
+    return config / "google-chrome"
+
+
+def is_extension_installed(extension_id: str) -> bool:
+    """Detect DoubtBot in existing Chrome profile preferences."""
+
+    chrome_dir = Path(
+        os.environ.get(
+            "CHROME_USER_DATA_DIR",
+            str(get_chrome_config_dir()),
+        )
+    )
+
+    if not chrome_dir.is_dir():
+        return False
+
+    for profile in chrome_dir.iterdir():
+
+        if not profile.is_dir():
+            continue
+
+        for filename in ("Preferences", "Secure Preferences"):
+
+            path = profile / filename
+
+            if not path.is_file():
+                continue
+
+            try:
+                data = json.loads(path.read_text())
+
+                extensions = (
+                    data.get("extensions", {})
+                    .get("settings", {})
+                )
+
+                if extension_id in extensions:
+                    print(
+                        f"DoubtBot found in Chrome profile: "
+                        f"{profile.name}"
+                    )
+                    return True
+
+            except (OSError, ValueError, TypeError, AttributeError):
+                print(f"Could not inspect: {path}")
+                continue
+
+    return False
+
+
+def install_extension(extension_dir: Path) -> None:
+    """Guide the user through first-time extension installation."""
+
+    chrome = (
+        shutil.which("google-chrome")
+        or shutil.which("google-chrome-stable")
+    )
+
+    if not chrome:
+        raise SystemExit("Google Chrome is not installed.")
+
+    print("\nChrome extension installation")
+    print("-" * 40)
+
+    subprocess.Popen(
+        [chrome, "chrome://extensions/"],
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
+    )
+
+    file_manager = shutil.which("xdg-open")
+
+    if file_manager:
+        subprocess.Popen(
+            [file_manager, str(extension_dir)],
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+        )
+
+    print("1. Enable Developer mode in Chrome.")
+    print("2. Click 'Load unpacked'.")
+    print("3. Select the following directory:")
+    print(f"   {extension_dir}")
+    print("4. Confirm that Doubt Bot appears in Chrome.")
+
+    input("\nPress Enter after completing installation...")
+
+
 def main() -> None:
+    """Configure the backend and Chrome extension."""
+
     if (
         not sys.platform.startswith("linux")
         or sys.version_info < (3, 10)
@@ -231,28 +340,22 @@ def main() -> None:
 
     root = Path(__file__).resolve().parent
     host = root / "backend" / "native_host.py"
+    extension_dir = root / "extension"
 
     if not host.is_file():
         raise SystemExit("Native host missing.")
 
-    config = Path(
-        os.environ.get(
-            "XDG_CONFIG_HOME",
-            str(Path.home() / ".config"),
-        )
-    )
+    if not (extension_dir / "manifest.json").is_file():
+        raise SystemExit("Extension manifest missing.")
 
     manifest = (
-        config
-        / "google-chrome"
+        get_chrome_config_dir()
         / "NativeMessagingHosts"
         / f"{HOST_NAME}.json"
     )
 
     extension_id = get_extension_id(
-        manifest,
-        host,
-        root / "extension",
+        extension_dir,
         args.extension_id,
     )
 
@@ -284,7 +387,10 @@ def main() -> None:
                 write_private(backup, manifest.read_text())
 
     key_path = (
-        Path.home() / ".config" / "doubtbot" / "gemini.key"
+        Path.home()
+        / ".config"
+        / "doubtbot"
+        / "gemini.key"
     )
 
     setup_gemini_key(key_path)
@@ -296,10 +402,27 @@ def main() -> None:
         json.dumps(payload, indent=2) + "\n",
     )
 
+    print("Backend configuration completed.")
+
+    # Only open Chrome when the extension is not detected.
+    if is_extension_installed(extension_id):
+        print("Existing Chrome extension retained.")
+
+    else:
+        print("Chrome extension not detected.")
+
+        install_extension(extension_dir)
+
+        if not is_extension_installed(extension_id):
+            raise SystemExit(
+                "Extension installation could not be verified.\n"
+                "Complete installation and rerun setup.py."
+            )
+
+        print("Chrome extension installation detected.")
+
     print("DoubtBot setup completed.")
-    print("Reload the extension and refresh the webpage.")
 
 
 if __name__ == "__main__":
     main()
-
